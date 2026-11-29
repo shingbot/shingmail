@@ -96,7 +96,11 @@ done
 | `429` | 限流；按 3s→10s 退避 |
 | 404 on `parsed_mail` | 旧部署；改用 `/api/mails` + 本地解析（本技能默认走 parsed） |
 
-## 五、安全
+## 五、Token 权限（scopes）
+
+agent token 可以带 scopes：`mail:read` 仅允许读信/列表/附件；`mail:send` 才允许发信；`mail:write` 才允许删除、webhook 和轮换。管理员可以签发只读 token；旧 token 没有 scopes 时仍为全量。只读 token 调用 `send` 会返回 403（missing mail:send）。
+
+## 六、安全
 
 - 邮箱密码 / agent token 都是账户凭据，不要贴进对话、不要提交到仓库；只放 600 文件或密码管理器。
 - **agent token 模式**：`shingmail logout` 会让服务端 `token_version` 与 `agent_token_version` 各 +1，token 立即失效；agent 没有密码，**无法自行恢复**，需要重新授权（签发新 token）。这是给 agent 用的推荐模式。
