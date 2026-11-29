@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_BASE = "https://mail.shingbot.com"
-VERSION = "1.2.0"
+VERSION = "1.2.1"
 CONFIG_PATH = Path(os.environ.get("SHINGMAIL_CONFIG", str(Path.home() / ".config/shingmail/credentials.json")))
 
 
@@ -231,13 +231,19 @@ def cmd_code(args: argparse.Namespace) -> None:
     if not items:
         print(json.dumps({"found": False})) ; return
     item = items[0]
-    text = " ".join([item.get("subject") or "", item.get("text") or "", item.get("html") or ""])
-    # 先找“code/验证码”附近的 4-8 位；再退化为独立 6 位（排除 token 里的数字与 000000）
-    m = re.search(r"(?:code|verification|confirm|otp|验证码|确认码|安全码|激活码)[^\d]{0,30}(\d{4,8})", text, re.I)
+    # Body first: subjects often contain timestamps that look like codes.
+    text = " ".join([item.get("text") or "", item.get("html") or ""])
+    subject = item.get("subject") or ""
+    # Require digit boundaries so a 10-digit timestamp cannot be truncated to 8 digits.
+    pattern = r"(?:code|verification|confirm|otp|验证码|确认码|安全码|激活码)[^\d]{0,30}(?<!\d)(\d{4,8})(?!\d)"
+    m = re.search(pattern, text, re.I) or re.search(pattern, subject, re.I)
     code = m.group(1) if m else None
     if not code:
-        cands = [c for c in re.findall(r"(?<![A-Za-z0-9])(\d{6})(?![A-Za-z0-9])", text) if c not in ("000000",)]
-        code = cands[0] if cands else None
+        for source in (text, subject):
+            cands = [c for c in re.findall(r"(?<!\d)(\d{6})(?!\d)", source) if c != "000000"]
+            if cands:
+                code = cands[0]
+                break
     links = re.findall(r"https?://[^\s\"'<>]+", text)
     print(json.dumps({
         "found": True, "id": item.get("id"), "subject": item.get("subject"),
@@ -264,7 +270,13 @@ def cmd_sendbox(args: argparse.Namespace) -> None:
 
 
 def cmd_delete(args: argparse.Namespace) -> None:
-    print(json.dumps(call(load_cfg(), "DELETE", f"/api/mails/{args.id}"), ensure_ascii=False, indent=2))
+    cfg = ensure_jwt(load_cfg())
+    status, data = http(cfg, "DELETE", f"/api/mails/{args.id}")
+    if status == 403 and isinstance(data, str) and "delete" in data.lower():
+        die("当前部署禁用了用户删除（ENABLE_USER_DELETE_EMAIL=false）；请让管理员删除。")
+    if status >= 400:
+        die(f"HTTP {status}: {data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)}")
+    print(json.dumps(data, ensure_ascii=False, indent=2))
 
 
 def cmd_passwd(args: argparse.Namespace) -> None:
@@ -315,7 +327,7 @@ def cmd_logout(args: argparse.Namespace) -> None:
     if args.forget:
         cfg.pop("password", None)
     save_cfg(cfg)
-    note = "服务端 token_version 已 +1，所有旧 JWT 立即失效。"
+    note = "服务端 token_version 与 agent_token_version 已 +1，所有旧 JWT/agent token 立即失效。"
     if revoked and token_mode:
         note = "agent token 已吊销；agent 没有密码，无法自行恢复，需重新获取 token。"
     elif not revoked:

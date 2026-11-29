@@ -89,9 +89,9 @@ shingmail init --address alice@shingbot.com
 | `shingmail code` | 取最新一封的验证码 / 第一个链接 |
 | `shingmail send --to x@y.com --subject 主题 --body 内容 [--html] [--from-name 名字]` | 发信（需 `can_send=true`） |
 | `shingmail sendbox [--limit 20]` | 已发送 |
-| `shingmail delete <id>` | 删除收件箱邮件 |
+| `shingmail delete <id>` | 删除收件箱邮件（生产 `ENABLE_USER_DELETE_EMAIL=false` 时 403，由管理员删除） |
 | `shingmail passwd`（`password`） | 改密码（旧密码 / 旧 JWT 立即失效；仅地址 + 密码模式） |
-| `shingmail logout [--forget]` | token 模式=服务端吊销；密码模式=只清本地 JWT |
+| `shingmail logout [--forget]` | 两种模式都服务端吊销；密码模式可凭密码重新登录 |
 | `shingmail --version` | 版本 |
 
 ## 示例
@@ -149,12 +149,12 @@ shingmail send --to someone@example.com --subject test --body hello
 | 场景 | 命令 | 效果 |
 |---|---|---|
 | agent token 停用 | `shingmail logout` | 服务端 `token_version+1`，token 立即失效；agent 无法自行恢复 |
-| 密码模式退出 | `shingmail logout` | 只清本地 JWT；密码还在就能再登录，**不是吊销** |
+| 密码模式退出 | `shingmail logout` | 服务端吊销所有 JWT/agent token；密码还在就能重新登录（不是停用） |
 | 彻底停用 | `shingmail passwd` 或管理侧 `disable` | 旧密码 / 旧 JWT 一起失效 |
 
 ## 版本与发布
 
-- 当前版本：**1.2.0**（`shingmail --version`）。
+- 当前版本：**1.2.1**（`shingmail --version`）。
 - 推送后 GitHub Actions 会跑语法检查、`--version` / `--help`、可执行位、`bash -n install.sh`，并做一次安装冒烟。
 - 修改后提交到 `shingbot/shingmail`；不要再把技能复制回应用仓库。
 
@@ -163,7 +163,7 @@ shingmail send --to someone@example.com --subject test --body hello
 - 邮箱密码与 agent token 都是账户凭据：不要贴进对话、不要提交到仓库。
 - 发信默认关闭；`settings.can_send=false` 时不要尝试 `send`。
 - 长期授权用 agent token，不要给密码；`logout` 会吊销 token，agent 无法自行恢复。
-- 密码模式下 `logout` 只是清本地 JWT，不是吊销；要真正停用请改密码或走管理侧重置 / 停用。
+- 密码模式下 `logout` 也会吊销所有 JWT/agent token，但密码不变、可重新登录；要真正停用请改密码或走管理侧重置 / 停用。
 
 ## License
 
