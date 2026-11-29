@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_BASE = "https://mail.shingbot.com"
-VERSION = "1.2.1"
+VERSION = "1.2.2"
 CONFIG_PATH = Path(os.environ.get("SHINGMAIL_CONFIG", str(Path.home() / ".config/shingmail/credentials.json")))
 
 

@@ -144,6 +144,10 @@ shingmail send --to someone@example.com --subject test --body hello
 | `CustomAuthPasswordMsg` | 站点又开启访问密码；补 `SHINGMAIL_SITE_PASSWORD` |
 | `404 on parsed_mail` | 旧部署；改用 `/api/mails` + 本地解析 |
 
+## Token scopes
+
+Agent tokens may be read-only: `mail:read` covers reading, listing and attachments; `mail:send` is required for `send`, and `mail:write` for deletion/webhook/rotation. Ask the administrator for a read-only token when the agent only reads. Older tokens without a scope claim keep full access.
+
 ## 退出与吊销
 
 | 场景 | 命令 | 效果 |
@@ -154,7 +158,7 @@ shingmail send --to someone@example.com --subject test --body hello
 
 ## 版本与发布
 
-- 当前版本：**1.2.1**（`shingmail --version`）。
+- 当前版本：**1.2.2**（`shingmail --version`）。
 - 推送后 GitHub Actions 会跑语法检查、`--version` / `--help`、可执行位、`bash -n install.sh`，并做一次安装冒烟。
 - 修改后提交到 `shingbot/shingmail`；不要再把技能复制回应用仓库。
 
