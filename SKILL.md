@@ -1,7 +1,7 @@
 ---
 name: shingmail
 description: 用 shingmail（https://mail.shingbot.com）读写自己的 @shingbot.com 邮箱：列出收件箱、读信、取验证码或登录链接、发信、看已发送。凭证是「邮箱地址 + 邮箱密码」（或 SHINGMAIL_JWT）；首次 `shingmail init` 写入 ~/.config/shingmail/credentials.json（0600）。当用户要查某个网站的验证码、读一封邮件、用自己的 @shingbot.com 邮箱发信，或提到 shingmail / shingbot 邮箱 / 临时邮箱时使用。
-version: 1.2.2
+version: 1.2.4
 ---
 
 # shingmail — 用户侧收发邮件
@@ -60,7 +60,7 @@ export SHINGMAIL_PASSWORD='...'          # 不建议写进脚本
 | `shingmail sendbox [--limit 20]` | 已发送 |
 | `shingmail delete <id>` | 删除收件箱邮件（生产 `ENABLE_USER_DELETE_EMAIL=false` 时 403，由管理员删除） |
 | `shingmail passwd`（或 `password`） | 仅地址+密码模式：改密码（当前密码校验 + 新密码；旧密码/旧 JWT 立即失效） |
-| `shingmail logout [--forget]` | 两种模式都会服务端吊销所有 JWT/agent token；token 模式 agent 无密码无法恢复，密码模式可凭密码重新登录；`--forget` 连本地密码一起删 |
+| `shingmail logout [--forget]` | 全量 token / 密码模式会服务端吊销所有 JWT/agent token；token 模式 agent 无密码无法恢复，密码模式可凭密码重新登录；只读 token 无权 logout（缺 mail:write）；`--forget` 连本地密码一起删 |
 
 输出统一是 JSON，方便 agent 直接解析：
 
@@ -98,12 +98,12 @@ done
 
 ## 五、Token 权限（scopes）
 
-agent token 可以带 scopes：`mail:read` 仅允许读信/列表/附件；`mail:send` 才允许发信；`mail:write` 才允许删除、webhook 和轮换。管理员可以签发只读 token；旧 token 没有 scopes 时仍为全量。只读 token 调用 `send` 会返回 403（missing mail:send）。
+agent token 可以带 scopes：`mail:read` 仅允许读信/列表/附件；`mail:send` 才允许发信；`mail:write` 才允许删除、webhook（含读取配置，因为会返回签名密钥）和轮换。管理员可以签发只读 token；旧 token 没有 scopes 时仍为全量。只读 token 调用 `send`、`delete`、`logout` 会返回 403（missing mail:send / mail:write）；MCP 的 `tools/list` 也只显示可读工具。
 
 ## 六、安全
 
 - 邮箱密码 / agent token 都是账户凭据，不要贴进对话、不要提交到仓库；只放 600 文件或密码管理器。
-- **agent token 模式**：`shingmail logout` 会让服务端 `token_version` 与 `agent_token_version` 各 +1，token 立即失效；agent 没有密码，**无法自行恢复**，需要重新授权（签发新 token）。这是给 agent 用的推荐模式。
+- **全量 agent token 模式**：`shingmail logout` 会让服务端 `token_version` 与 `agent_token_version` 各 +1，token 立即失效；agent 没有密码，**无法自行恢复**，需要重新授权（签发新 token）。只读 token 没有 `mail:write`，logout 会被拒绝。
 - **地址+密码模式**：`logout` 同样会服务端吊销（`token_version` 与 `agent_token_version` +1，所有旧 JWT/agent token 立即失效），但密码没变，可以凭密码重新登录——所以它不是「停用账号」。要真正停用，用 `shingmail passwd` 改密或走管理侧重置/停用。
 - `shingmail logout --forget` 会连本地密码一起删，下次必须重新输入；但如果密码在别处还有副本，服务端仍然认。
 - 把密码直接交给 agent 时，agent 也能改密码；所以长期授权请用 agent token，不要给密码。

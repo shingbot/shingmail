@@ -91,7 +91,7 @@ shingmail init --address alice@shingbot.com
 | `shingmail sendbox [--limit 20]` | 已发送 |
 | `shingmail delete <id>` | 删除收件箱邮件（生产 `ENABLE_USER_DELETE_EMAIL=false` 时 403，由管理员删除） |
 | `shingmail passwd`（`password`） | 改密码（旧密码 / 旧 JWT 立即失效；仅地址 + 密码模式） |
-| `shingmail logout [--forget]` | 两种模式都服务端吊销；密码模式可凭密码重新登录 |
+| `shingmail logout [--forget]` | 全量 token / 密码模式服务端吊销；只读 token 无权 logout；密码模式可凭密码重新登录 |
 | `shingmail --version` | 版本 |
 
 ## 示例
@@ -146,19 +146,20 @@ shingmail send --to someone@example.com --subject test --body hello
 
 ## Token scopes
 
-Agent tokens may be read-only: `mail:read` covers reading, listing and attachments; `mail:send` is required for `send`, and `mail:write` for deletion/webhook/rotation. Ask the administrator for a read-only token when the agent only reads. Older tokens without a scope claim keep full access.
+Agent tokens may be read-only: `mail:read` covers reading, listing and attachments; `mail:send` is required for `send`, and `mail:write` for deletion, webhook (including reading its config, which contains the signing secret) and rotation. Read-only tokens also cannot `logout` and only see permitted MCP tools. Ask the administrator for a read-only token when the agent only reads. Older tokens without a scope claim keep full access.
 
 ## 退出与吊销
 
 | 场景 | 命令 | 效果 |
 |---|---|---|
-| agent token 停用 | `shingmail logout` | 服务端 `token_version+1`，token 立即失效；agent 无法自行恢复 |
+| 全量 agent token 停用 | `shingmail logout` | 服务端 `token_version`/`agent_token_version` +1，token 立即失效；agent 无法自行恢复 |
+| 只读 token 停用 | 管理员 rotate/revoke | 只读 token 缺 `mail:write`，不能自行 logout |
 | 密码模式退出 | `shingmail logout` | 服务端吊销所有 JWT/agent token；密码还在就能重新登录（不是停用） |
 | 彻底停用 | `shingmail passwd` 或管理侧 `disable` | 旧密码 / 旧 JWT 一起失效 |
 
 ## 版本与发布
 
-- 当前版本：**1.2.2**（`shingmail --version`）。
+- 当前版本：**1.2.4**（`shingmail --version`）。
 - 推送后 GitHub Actions 会跑语法检查、`--version` / `--help`、可执行位、`bash -n install.sh`，并做一次安装冒烟。
 - 修改后提交到 `shingbot/shingmail`；不要再把技能复制回应用仓库。
 

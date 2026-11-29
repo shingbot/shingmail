@@ -22,7 +22,7 @@ import urllib.request
 from pathlib import Path
 
 DEFAULT_BASE = "https://mail.shingbot.com"
-VERSION = "1.2.2"
+VERSION = "1.2.4"
 CONFIG_PATH = Path(os.environ.get("SHINGMAIL_CONFIG", str(Path.home() / ".config/shingmail/credentials.json")))
 
 
@@ -78,6 +78,21 @@ def jwt_type(token: str) -> str:
         return str(json.loads(base64.urlsafe_b64decode(part)).get("type") or "")
     except Exception:
         return ""
+
+
+def jwt_scopes(token: str) -> list[str] | None:
+    try:
+        part = token.split(".")[1]
+        part += "=" * (-len(part) % 4)
+        scopes = json.loads(base64.urlsafe_b64decode(part)).get("scopes")
+        return [str(s) for s in scopes] if isinstance(scopes, list) else None
+    except Exception:
+        return None
+
+
+def token_has_scope(cfg: dict, scope: str) -> bool:
+    scopes = jwt_scopes(str(cfg.get("jwt") or ""))
+    return scopes is None or scope in scopes
 
 
 def jwt_address(token: str) -> str:
@@ -253,6 +268,9 @@ def cmd_code(args: argparse.Namespace) -> None:
 
 
 def cmd_send(args: argparse.Namespace) -> None:
+    cfg = load_cfg()
+    if not token_has_scope(cfg, "mail:send"):
+        die("这个 agent token 是只读的（缺少 mail:send），不能发信；请让管理员换全量 token。")
     body = {
         "from_name": args.from_name or "",
         "to_mail": args.to,
@@ -261,7 +279,7 @@ def cmd_send(args: argparse.Namespace) -> None:
         "content": args.body,
         "is_html": bool(args.html),
     }
-    print(json.dumps(call(load_cfg(), "POST", "/api/send_mail", body), ensure_ascii=False, indent=2))
+    print(json.dumps(call(cfg, "POST", "/api/send_mail", body), ensure_ascii=False, indent=2))
 
 
 def cmd_sendbox(args: argparse.Namespace) -> None:
@@ -271,6 +289,8 @@ def cmd_sendbox(args: argparse.Namespace) -> None:
 
 def cmd_delete(args: argparse.Namespace) -> None:
     cfg = ensure_jwt(load_cfg())
+    if not token_has_scope(cfg, "mail:write"):
+        die("这个 agent token 是只读的（缺少 mail:write），不能删除；请让管理员操作。")
     status, data = http(cfg, "DELETE", f"/api/mails/{args.id}")
     if status == 403 and isinstance(data, str) and "delete" in data.lower():
         die("当前部署禁用了用户删除（ENABLE_USER_DELETE_EMAIL=false）；请让管理员删除。")
@@ -318,7 +338,8 @@ def cmd_logout(args: argparse.Namespace) -> None:
     revoked = False
     if not cfg.get("jwt"):
         try_login(cfg)
-    if cfg.get("jwt"):
+    read_only = bool(cfg.get("jwt")) and not token_has_scope(cfg, "mail:write")
+    if cfg.get("jwt") and not read_only:
         status, _ = http(cfg, "POST", "/api/address_logout")
         if status == 401 and try_login(cfg):
             status, _ = http(cfg, "POST", "/api/address_logout")
@@ -328,7 +349,9 @@ def cmd_logout(args: argparse.Namespace) -> None:
         cfg.pop("password", None)
     save_cfg(cfg)
     note = "服务端 token_version 与 agent_token_version 已 +1，所有旧 JWT/agent token 立即失效。"
-    if revoked and token_mode:
+    if read_only:
+        note = "只读 token 无权在服务端吊销；本地 JWT 已清除，但服务端 token 仍然有效，请让管理员 rotate/revoke。"
+    elif revoked and token_mode:
         note = "agent token 已吊销；agent 没有密码，无法自行恢复，需重新获取 token。"
     elif not revoked:
         note = "未能在服务端吊销（JWT 已失效或无密码），仅清除了本地 JWT。"
