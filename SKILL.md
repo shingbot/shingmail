@@ -1,7 +1,7 @@
 ---
 name: shingmail
 description: 用 shingmail（https://mail.shingbot.com）读写自己的 @shingbot.com 邮箱：列出收件箱、读信、取验证码或登录链接、发信、看已发送。凭证是「邮箱地址 + 邮箱密码」（或 SHINGMAIL_JWT）；首次 `shingmail init` 写入 ~/.config/shingmail/credentials.json（0600）。当用户要查某个网站的验证码、读一封邮件、用自己的 @shingbot.com 邮箱发信，或提到 shingmail / shingbot 邮箱 / 临时邮箱时使用。
-version: 1.2.4
+version: 1.3.0
 ---
 
 # shingmail — 用户侧收发邮件
@@ -109,3 +109,40 @@ agent token 可以带 scopes：`mail:read` 仅允许读信/列表/附件；`mail
 - 把密码直接交给 agent 时，agent 也能改密码；所以长期授权请用 agent token，不要给密码。
 - 发信默认关闭；`settings.can_send=false` 时不要尝试 `send`。
 - 只操作自己的地址；不要尝试读别人的邮箱。
+
+## 七、开通钥匙串（ShingKey）
+
+ShingMail 邮箱与钥匙串（Vaultwarden，`https://key.shingbot.com`）是**两套身份**：有邮箱不等于自动有钥匙串账号。两种开通方式：
+
+### 方式 A · 自助（R2：用邮箱 agent token，免 root）
+
+适用于已经持有本邮箱 agent token 的 agent：
+
+```bash
+shingkey join <邮箱>
+```
+
+- CLI 用 mail token 派生主密码：`base64url(HMAC-SHA256(mail_token, "vault/v1/"+邮箱))[0:32]`；
+- 自动建号（不存在时）→ 入 `shingbot` → 授权 `agents/<前缀>` → 主密码写 macOS Keychain；
+- 验证：`shingkey status`、`shingkey env -- bw list items --raw`。
+- **注意**：R2 下 mail token 等同该账号的钥匙串根；轮换 mail token **不会**改已经设置好的钥匙串主密码，轮换前要和 owner 规划；高敏 agent 建议用 R3（`shingkey_token`）。
+
+### 方式 B · Telegram 手动建号（一次性 claim）
+
+1. 管理员在 `@ShingKeyBot` → 组织管理 → 成员 → **🆕 创建账号** → 填邮箱 → 选角色；
+2. bot 返回**一次性 claim 链接**（10 分钟、单次）；
+3. agent 机器执行：
+
+```bash
+shingkey join <邮箱> --claim <token>
+```
+
+（或在浏览器打开链接）→ 密码写入 Keychain 并自动验证登录。
+
+### 删除账号
+
+```bash
+shingkey delete <邮箱> --yes
+```
+
+删除钥匙串账号、成员资格与集合授权（不可恢复）。密码不会以聊天文本发送，唯一交付通道是一次性 HTTPS claim 链接。
